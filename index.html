@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#071b20">
+<title>Poolrooms Water · Interactive WebGL water surface</title>
+<meta name="description" content="Tap a tiled pool, drag a wake and look up through the ripples from underwater. A small, open-source WebGL 2 water surface demo.">
+<style>
+:root{color-scheme:dark;--ink:#ecf8f5;--muted:#b2c9ca;--sea:#a8f3de;--line:#efffff29;--deep:#071b20}
+*{box-sizing:border-box}
+body{margin:0;background:var(--deep);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{position:relative;height:100vh;height:100svh;min-height:490px;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;isolation:isolate}
+canvas,main:before{position:absolute;inset:0;width:100%;height:100%;z-index:-2}
+canvas{display:block;touch-action:none;cursor:crosshair}
+main:before{content:"";pointer-events:none;z-index:-1;background:linear-gradient(180deg,rgba(3,15,20,.75),transparent 23%,transparent 62%,rgba(3,15,20,.82))}
+header,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;pointer-events:none}
+header{padding:clamp(18px,3.7vw,50px);align-items:flex-start}
+footer{padding:20px clamp(18px,3.7vw,50px) max(24px,env(safe-area-inset-bottom));align-items:flex-end}
+h1{margin:4px 0;font-size:clamp(24px,3vw,42px);letter-spacing:-.052em;font-weight:560;line-height:1.08}
+.eyebrow{font:600 11px/1.5 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.14em;color:var(--sea)}
+nav,.group,.tools{display:flex;align-items:center;gap:5px}
+.group,.tools{pointer-events:auto;background:#061b21db;border:1px solid var(--line);border-radius:16px;padding:5px;box-shadow:0 6px 32px #0215161f;backdrop-filter:blur(16px)}
+button,a{pointer-events:auto;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:42px;padding:9px 16px;border:0;background:transparent;color:var(--ink);font:inherit;font-weight:530;white-space:nowrap;cursor:pointer;text-decoration:none;border-radius:11px}
+button:hover,a:hover{background:#d2fff516}
+button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible{outline:3px solid #ffe09c;outline-offset:3px}
+button[aria-pressed=true],#splash{background:var(--sea);color:#072526;font-weight:620}
+button:disabled{opacity:.48;cursor:default}
+svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.hint{margin:0 0 15px;text-shadow:0 1px 5px #000;font-size:15px;letter-spacing:.006em}
+details{pointer-events:auto;position:relative}
+summary{list-style:none;cursor:pointer;padding:11px 14px;display:flex;align-items:center;gap:8px}
+summary::-webkit-details-marker{display:none}
+.panel{position:absolute;bottom:61px;right:-6px;width:295px;max-width:89vw;padding:19px;background:#071d22f7;box-shadow:0 6px 36px #02151640;border:1px solid var(--line);border-radius:18px}
+.panel label{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.panel output{color:var(--sea);font:13px ui-monospace,monospace}
+.panel input{accent-color:var(--sea);width:100%;margin:0 0 14px;cursor:pointer}
+select{border-radius:7px;border:1px solid var(--line);padding:6px;color:var(--ink);background:#103035;font:inherit}
+#problem{margin:auto;max-width:480px;background:var(--deep);padding:2em;border:1px solid var(--line);border-radius:14px}
+#problem:empty{display:none}
+[hidden]{display:none!important}main.fallback{background:center/cover url("preview.webp")} .fallback #problem{margin:auto auto 22px;background:#051c22e0;padding:16px}
+@media(prefers-reduced-motion:reduce){main.fallback{background:var(--deep)}}
+@media(max-width:880px){
+  footer{align-items:center;flex-direction:column;gap:9px}
+  .hint{text-align:center;margin:0 0 9px;font-size:14px}
+  .panel{right:-50px;bottom:58px}
+  .controls{display:flex;flex-direction:column;align-items:center}
+}
+@media(max-width:550px){
+  button,a,summary{font-size:14px;padding:9px 12px}
+  .eyebrow{font-size:10px}
+  header{padding-top:max(23px,env(safe-area-inset-top))}
+  .group,.tools{gap:2px}
+  .panel{right:-30px}
+  .gh{background:#061b21b0}
+  .views button{padding-inline:11px}
+}
+@media(max-height:530px) and (orientation:landscape){
+  main{min-height:320px}header,footer{padding:12px 17px}
+  footer{align-items:flex-end;flex-direction:row}.controls{align-items:flex-start}
+  .panel{right:-5px;max-height:65vh;overflow:auto}
+  button,summary{font-size:13px;padding:6px 9px;min-height:35px}
+}
+</style>
+</head>
+<body>
+<main>
+  <canvas id="pool" aria-label="Interactive water surface in a tiled pool. Click to make ripples or drag to leave a wake."></canvas>
+  <header>
+    <div><div class="eyebrow">WebGL 2 &nbsp;/&nbsp; v0.1.0</div><h1>Poolrooms Water</h1></div>
+    <a class="gh" href="https://github.com/ethanbakerhunt-prog/poolrooms-water">GitHub
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg></a>
+  </header>
+  <div id="problem" role="alert"></div>
+  <footer>
+    <div class="controls">
+      <p class="hint" id="hint">Tap the water for ripples. Drag to leave a wake.</p>
+      <nav class="group views" aria-label="Camera">
+        <button data-view="surface" aria-pressed="true">Surface</button>
+        <button data-view="basin" aria-pressed="false">Overhead</button>
+        <button data-view="submerged" aria-pressed="false">Underwater</button>
+      </nav>
+    </div>
+    <div class="tools">
+      <button id="splash"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3C9 8 5 11 5 15a7 7 0 0 0 14 0c0-4-4-7-7-12Z"/><path d="M9 15q0 2 2 3"/></svg>Drop</button>
+      <button id="wake">Wake</button>
+      <button id="pause">Pause</button>
+      <details id="settings">
+        <summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5m4 0h9M3 17h9m4 0h5"/><circle cx="10" cy="7" r="2"/><circle cx="14" cy="17" r="2"/></svg>Settings</summary>
+        <div class="panel">
+          <label for="depth">Depth <output id="depthOut" for="depth"></output></label>
+          <input id="depth" type="range" min="0.9" max="4" step=".05" value="1.6">
+          <label for="drift">Surface motion <output id="driftOut" for="drift"></output></label>
+          <input id="drift" type="range" min="0" max="2" step=".05" value="1">
+          <label for="clarity">Absorption <output id="clarityOut" for="clarity"></output></label>
+          <input id="clarity" type="range" min=".2" max="3" step=".05" value="1.2">
+          <label for="diagnostic">View <select id="diagnostic"><option value="0">Water</option><option value="1">Slope + foam</option><option value="2">Reflectance</option></select></label>
+          <button id="reset">Reset all</button>
+        </div>
+      </details>
+    </div>
+  </footer>
+</main>
+<noscript>This demo needs JavaScript and WebGL 2 enabled.</noscript>
+<script src="water.js"></script>
+<script src="room.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
